@@ -1,12 +1,30 @@
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 from typing import Any, Mapping, Optional
 
 
-_SECRET_MARKERS = ("TOKEN", "SECRET", "PASSWORD", "KEY", "CREDENTIAL", "COOKIE")
+_ALLOWED_SHELLS = {
+    "bash", "bash.exe", "zsh", "zsh.exe", "fish", "fish.exe", "sh", "sh.exe",
+    "dash", "dash.exe", "cmd", "cmd.exe", "powershell", "powershell.exe",
+    "pwsh", "pwsh.exe", "nu", "nu.exe", "tcsh", "ksh", "csh",
+}
+
+
+def _basename(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    return re.split(r"[\\/]", value.rstrip("\\/"))[-1]
+
+
+def _safe_shell_name(value: Optional[str]) -> Optional[str]:
+    name = _basename(value)
+    if name and name.lower() in _ALLOWED_SHELLS:
+        return name.lower()
+    return None
 
 
 def _tool_version(command: str) -> Optional[str]:
@@ -28,12 +46,6 @@ def _tool_version(command: str) -> Optional[str]:
 
 def capture_environment(environment: Optional[Mapping[str, str]] = None) -> dict[str, Any]:
     source = environment if environment is not None else os.environ
-    public_environment = {
-        key: value
-        for key, value in source.items()
-        if not any(marker in key.upper() for marker in _SECRET_MARKERS)
-        and key.upper() not in {"GH_AUTH_TOKEN", "GITHUB_TOKEN", "NPM_TOKEN"}
-    }
 
     return {
         "schema_version": 1,
@@ -44,9 +56,9 @@ def capture_environment(environment: Optional[Mapping[str, str]] = None) -> dict
             "python": sys.version.split()[0],
         },
         "node": {"version": _tool_version("node")},
-        "python": {"executable": sys.executable, "version": sys.version.split()[0]},
+        "python": {"executable": _basename(sys.executable), "version": sys.version.split()[0]},
         "shell": {
-            "comspec": public_environment.get("COMSPEC"),
-            "shell": public_environment.get("SHELL"),
+            "comspec": _safe_shell_name(source.get("COMSPEC")),
+            "shell": _safe_shell_name(source.get("SHELL")),
         },
     }
